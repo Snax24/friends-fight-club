@@ -1,0 +1,51 @@
+name: Build Android APK
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: android-actions/setup-android@v3
+      - name: Prepare offline web app
+        run: |
+          mkdir -p app/www/lib/addons/geometries
+          cd app
+          npm init -y > /dev/null
+          npm i @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6 three@0.160.0
+          cp ../index.html www/index.html
+          cp node_modules/three/build/three.module.js www/lib/three.module.js
+          cp node_modules/three/examples/jsm/geometries/RoundedBoxGeometry.js www/lib/addons/geometries/
+          sed -i 's#https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js#./lib/three.module.js#; s#https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/#./lib/addons/#' www/index.html
+          echo '{"appId":"com.atanu.friendsfightclub","appName":"Friends Fight Club","webDir":"www"}' > capacitor.config.json
+          npx cap add android
+          sed -i 's#<activity#<activity android:screenOrientation="sensorLandscape"#' android/app/src/main/AndroidManifest.xml
+      - name: Build APK
+        run: |
+          cd app/android
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+          cp app/build/outputs/apk/debug/app-debug.apk ../../FriendsFightClub.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FriendsFightClub-apk
+          path: FriendsFightClub.apk
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: Friends Fight Club for Android
+          body: Download FriendsFightClub.apk below and open it on your Android phone to install.
+          files: FriendsFightClub.apk
+          make_latest: true
